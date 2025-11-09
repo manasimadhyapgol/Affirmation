@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="hi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Krishna’s Affirmations</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=Poppins:wght@300;400;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <section class="hero">
+      <h1 class="title">Krishna’s Affirmations</h1>
+      <p class="subtitle">अपनी चिंता लिखें — गीता का सरल संदेश पाएँ।</p>
+
+      <textarea
+        id="problem"
+        placeholder="उदाहरण: पढ़ाई में ध्यान नहीं लग रहा..."
+      ></textarea>
+
+      <div class="row">
+        <button id="btn-guidance" class="btn">मार्गदर्शन लें</button>
+        <button id="btn-random" class="btn-outline">कोई भी श्लोक</button>
+      </div>
+
+      <details class="api-box">
+        <summary>API सेटअप (एक बार)</summary>
+        <label class="api-label">BhagavadGita.io API Key</label>
+        <input
+          id="apiKey"
+          class="api-input"
+          placeholder="यहाँ अपना API key पेस्ट करें"
+        />
+        <div class="row left">
+          <button id="btn-save-key" class="btn-small">Key सेव करें</button>
+          <button id="btn-clear-key" class="btn-small ghost">हटाएँ</button>
+        </div>
+        <p class="small">Key ब्राउज़र में सुरक्षित रहती है (localStorage)।</p>
+      </details>
+    </section>
+
+    <section id="result" class="card hidden">
+      <div class="ref" id="ref">—</div>
+      <div class="skt" id="skt">—</div>
+      <div class="tr" id="tr">—</div>
+
+      <div class="affirm-wrap">
+        <div class="label">Affirmation</div>
+        <div class="affirm" id="affirm">—</div>
+      </div>
+
+      <div class="row">
+        <button id="btn-copy" class="btn-small">कॉपी</button>
+        <button id="btn-another" class="btn-small btn-outline">एक और</button>
+      </div>
+    </section>
+
+    <footer>जय श्री कृष्ण</footer>
+    <div id="toast" class="toast"></div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
