@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,54 +12,57 @@
   </head>
   <body>
     <section class="hero">
+      <img
+        src="https://i.ibb.co/KD4N2C1/krishna-blue.jpg"
+        class="krishna-img"
+        alt="Lord Krishna"
+      />
       <h1 class="title">Krishna’s Affirmations</h1>
-      <p class="subtitle">अपनी चिंता लिखें — गीता का सरल संदेश पाएँ।</p>
+      <p class="subtitle">
+        Tell your worry. Receive wisdom from the Bhagavad Gita.
+      </p>
 
       <textarea
         id="problem"
-        placeholder="उदाहरण: पढ़ाई में ध्यान नहीं लग रहा..."
+        placeholder="Example: I am losing focus while studying..."
       ></textarea>
 
-      <div class="row">
-        <button id="btn-guidance" class="btn">मार्गदर्शन लें</button>
-        <button id="btn-random" class="btn-outline">कोई भी श्लोक</button>
+      <div class="btn-row">
+        <button id="btn-generate" class="btn">Get Guidance</button>
+        <button id="btn-random" class="btn-outline">Random Verse</button>
       </div>
 
-      <details class="api-box">
-        <summary>API सेटअप (एक बार)</summary>
-        <label class="api-label">BhagavadGita.io API Key</label>
+      <div class="api-note">
+        <label class="api-row">
+          <input id="useBhagavadGitaIo" type="checkbox" />
+          Use BhagavadGita.io (21+ translations) — requires API Key
+        </label>
         <input
-          id="apiKey"
-          class="api-input"
-          placeholder="यहाँ अपना API key पेस्ट करें"
+          id="gitaApiKey"
+          class="api-key"
+          placeholder="Paste BhagavadGita.io API key here (optional)"
         />
-        <div class="row left">
-          <button id="btn-save-key" class="btn-small">Key सेव करें</button>
-          <button id="btn-clear-key" class="btn-small ghost">हटाएँ</button>
+        <div class="small">
+          If unchecked, we use a free public API (Sanskrit text). Translations
+          come from our local fallback.
         </div>
-        <p class="small">Key ब्राउज़र में सुरक्षित रहती है (localStorage)।</p>
-      </details>
+      </div>
     </section>
 
-    <section id="result" class="card hidden">
-      <div class="ref" id="ref">—</div>
-      <div class="skt" id="skt">—</div>
-      <div class="tr" id="tr">—</div>
-
-      <div class="affirm-wrap">
-        <div class="label">Affirmation</div>
-        <div class="affirm" id="affirm">—</div>
+    <section id="result" class="hidden">
+      <h2 class="section-title">Gita Guidance</h2>
+      <div class="verse-box">
+        <div id="ref" class="ref">—</div>
+        <div id="skt" class="sanskrit">—</div>
+        <div id="tr" class="meaning">—</div>
       </div>
-
-      <div class="row">
-        <button id="btn-copy" class="btn-small">कॉपी</button>
-        <button id="btn-another" class="btn-small btn-outline">एक और</button>
-      </div>
+      <p class="affirm-title">Affirmation</p>
+      <div class="affirm" id="affirm">—</div>
+      <button id="btn-copy" class="btn-small">Copy</button>
     </section>
 
     <footer>जय श्री कृष्ण</footer>
     <div id="toast" class="toast"></div>
-
     <script src="script.js"></script>
   </body>
 </html>

@@ -1,4 +1,125 @@
-// ============ Utilities ============
+// ------------------------------
+// API Providers
+// ------------------------------
+const Providers = {
+  // Free public API (no key). Sanskrit guaranteed; translations may vary.
+  vedic: {
+    name: "VedicScriptures",
+    base: "https://vedicscriptures.github.io/api/gita",
+    async getMeta() {
+      // Some mirrors expose chapters list; fall back to known structure
+      // 18 chapters with standard verse counts (approx for randomization).
+      return [
+        47, 72, 43, 42, 29, 47, 30, 28, 34, 42, 55, 20, 35, 27, 20, 24, 28, 78,
+      ];
+    },
+    async getVerse(ch, sl) {
+      const url = `https://vedicscriptures.github.io/slok/${ch}/${sl}`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("Vedic API failed");
+      const data = await r.json();
+      // Normalize fields
+      return {
+        chapter: ch,
+        verse: sl,
+        skt: data.slok || "",
+        // Some responses include 'transliteration' / 'meaning'; if not, we add a short fallback.
+        tr: (
+          data.tej?.ht ||
+          data.siva?.et ||
+          data.siva?.ht ||
+          data.chinmay?.et ||
+          ""
+        ).trim(),
+      };
+    },
+  },
+
+  // BhagavadGita.io (rich translations). Needs API key.
+  bgio: {
+    name: "BhagavadGita.io",
+    base: "https://api.bhagavadgita.io/v2",
+    async getMeta(apiKey) {
+      const r = await fetch(`${this.base}/chapters?api_key=${apiKey}`);
+      if (!r.ok) throw new Error("BG.io chapters failed");
+      const chapters = await r.json();
+      // returns [{chapter_number, verses_count, ...}]
+      return chapters
+        .sort((a, b) => a.chapter_number - b.chapter_number)
+        .map((c) => c.verses_count);
+    },
+    async getVerse(ch, sl, apiKey) {
+      const r = await fetch(
+        `${this.base}/chapters/${ch}/verses/${sl}?api_key=${apiKey}`
+      );
+      if (!r.ok) throw new Error("BG.io verse failed");
+      const v = await r.json();
+      // v.text (sanskrit), v.transliteration, v.translations[...] etc.
+      const english =
+        (v.translations?.find((t) => /english/i.test(t.language)) || {})
+          .description || "";
+      const hindi =
+        (v.translations?.find((t) => /hindi/i.test(t.language)) || {})
+          .description || "";
+      return {
+        chapter: ch,
+        verse: sl,
+        skt: v.text || v.transliteration || "",
+        tr: english || hindi || "",
+      };
+    },
+  },
+};
+
+// ------------------------------
+// Local fallback translations (short, readable)
+// ------------------------------
+const LOCAL_FALLBACKS = [
+  {
+    ch: 2,
+    sl: 47,
+    skt: "karmaṇy-evādhikāras te mā phaleṣu kadācana",
+    tr: "Focus on your actions; let go of results.",
+  },
+  {
+    ch: 6,
+    sl: 26,
+    skt: "yato yato niścarati manaś cañcalam",
+    tr: "Wherever the mind wanders, gently bring it back.",
+  },
+  {
+    ch: 18,
+    sl: 66,
+    skt: "sarva-dharmān parityajya mām ekaṃ śaraṇaṃ vraja",
+    tr: "Surrender to the Divine; do not fear.",
+  },
+];
+
+// Simple keyword → affirmation map
+const AFFIRMATIONS = [
+  {
+    k: /study|focus|exam|learn/i,
+    a: "I return to my task with calm attention.",
+  },
+  { k: /fear|anxi|worry|panic/i, a: "I breathe, trust, and act with courage." },
+  {
+    k: /fail|result|marks|job/i,
+    a: "I honour effort today; outcomes will follow.",
+  },
+  {
+    k: /love|relationship|alone/i,
+    a: "I am worthy of love, patience, and kindness.",
+  },
+  {
+    k: /angry|anger|jealous|greed/i,
+    a: "I choose restraint; I respond, I don’t react.",
+  },
+  { k: /.*/, a: "I walk my path with Krishna’s grace." },
+];
+
+// ------------------------------
+// UI helpers
+// ------------------------------
 const $ = (s) => document.querySelector(s);
 const toast = (m) => {
   const t = $("#toast");
@@ -7,173 +128,70 @@ const toast = (m) => {
   setTimeout(() => t.classList.remove("show"), 1800);
 };
 
-// Save/load API key
-const KEY_STORAGE = "bgio_api_key";
-function saveKey() {
-  localStorage.setItem(KEY_STORAGE, $("#apiKey").value.trim());
-  toast("API key saved");
-}
-function loadKey() {
-  const k = localStorage.getItem(KEY_STORAGE) || "";
-  $("#apiKey").value = k;
-  return k;
-}
-function clearKey() {
-  localStorage.removeItem(KEY_STORAGE);
-  $("#apiKey").value = "";
-  toast("Key removed");
+function pickAffirmation(text) {
+  const item = AFFIRMATIONS.find((x) => x.k.test(text)) || AFFIRMATIONS.at(-1);
+  return item.a;
 }
 
-// Simple affirmation chooser based on user text
-const AFFIRM = [
-  {
-    re: /पढ़|study|focus|exam|ध्यान/i,
-    a: "मैं शांत होकर अभी के काम पर ध्यान देता/देती हूँ।",
-  },
-  {
-    re: /डर|भय|fear|anxi|worry/i,
-    a: "मैं गहरी साँस लेता/लेती हूँ और भरोसा रखता/रखती हूँ।",
-  },
-  {
-    re: /fail|असफल|result|job|नौकरी/i,
-    a: "मैं आज प्रयास पर ध्यान देता/देती हूँ; फल समय पर आएगा।",
-  },
-  {
-    re: /क्रोध|anger|jealous|greed|लोभ/i,
-    a: "मैं संयम चुनता/चुनती हूँ — मैं प्रतिक्रिया नहीं, उत्तर देता/देती हूँ।",
-  },
-  { re: /.*/, a: "मैं कृष्ण की कृपा में अपना कदम आगे बढ़ाता/बढ़ाती हूँ।" },
-];
-function pickAffirm(text) {
-  return (AFFIRM.find((x) => x.re.test(text)) || AFFIRM.at(-1)).a;
-}
-
-// Try to shorten/“सरल बनाना” long Hindi lines
-function saralHindi(text) {
-  if (!text) return "";
-  // Remove extra quotes, brackets, spaces
-  let t = text
-    .replace(/\\s+/g, " ")
-    .replace(/[“”"']+/g, "")
-    .trim();
-  // Keep first sentence up to ~140 chars
-  const dot = t.indexOf("।") !== -1 ? "।" : ".";
-  const first = t.split(dot)[0];
-  t = first.length ? first : t;
-  if (t.length > 140) t = t.slice(0, 140).trim() + "…";
-  // Make tone simple/positive if ends rough
-  return t.endsWith("।") ? t : t + "।";
-}
-
-// ============ BhagavadGita.io Provider ============
-const BGIO = {
-  base: "https://api.bhagavadgita.io/v2",
-  async chapters(key) {
-    const r = await fetch(
-      `${this.base}/chapters?api_key=${encodeURIComponent(key)}`
-    );
-    if (!r.ok) throw new Error("Chapters fetch failed");
-    const arr = await r.json(); // [{chapter_number, verses_count, ...}]
-    return arr
-      .sort((a, b) => a.chapter_number - b.chapter_number)
-      .map((x) => x.verses_count);
-  },
-  async verse(ch, sl, key) {
-    const r = await fetch(
-      `${this.base}/chapters/${ch}/verses/${sl}?api_key=${encodeURIComponent(
-        key
-      )}`
-    );
-    if (!r.ok) throw new Error("Verse fetch failed");
-    const v = await r.json();
-    // Pick Hindi translation if available; else English
-    let hindi = "";
-    let english = "";
-    if (Array.isArray(v.translations)) {
-      for (const t of v.translations) {
-        const lang = (t.language || t.lang || "").toString().toLowerCase();
-        if (!hindi && lang.includes("hindi"))
-          hindi = t.description || t.meaning || "";
-        if (!english && lang.includes("english"))
-          english = t.description || t.meaning || "";
-      }
-    }
-    return {
-      ch,
-      sl,
-      skt: v.text || v.transliteration || "",
-      trHindi: hindi,
-      trEnglish: english,
-    };
-  },
-};
-
-// Cache chapter verse counts to avoid extra calls
-let VERSE_COUNTS = null;
-
-async function getRandomVerse(key) {
-  if (!key) throw new Error("API key missing");
-  if (!VERSE_COUNTS) VERSE_COUNTS = await BGIO.chapters(key);
-  const ch = 1 + Math.floor(Math.random() * VERSE_COUNTS.length);
-  const max = VERSE_COUNTS[ch - 1] || 47;
-  const sl = 1 + Math.floor(Math.random() * max);
-  return await BGIO.verse(ch, sl, key);
-}
-
-function render(v, textInput) {
-  const ref = `भगवद्गीता ${v.ch}.${v.sl}`;
-  const skt = v.skt || "(संस्कृत उपलब्ध नहीं)";
-  const trRaw = v.trHindi || v.trEnglish || "";
-  const tr = saralHindi(trRaw || "संदेश: कर्म करते रहो, चिंता मत करो।");
-  const aff = pickAffirm(textInput);
-
-  $("#ref").textContent = ref;
-  $("#skt").textContent = skt;
-  $("#tr").textContent = tr;
+function render({ ch, sl, skt, tr }, aff) {
+  $("#ref").textContent = `Bhagavad Gita ${ch}.${sl}`;
+  $("#skt").textContent = skt || "(Sanskrit unavailable)";
+  $("#tr").textContent = tr || "—";
   $("#affirm").textContent = aff;
   $("#result").classList.remove("hidden");
 }
 
-// ============ Events ============
-$("#btn-save-key").addEventListener("click", saveKey);
-$("#btn-clear-key").addEventListener("click", clearKey);
+// ------------------------------
+// Core: get a random verse from the chosen provider
+// ------------------------------
+async function getRandomLiveVerse(provider, apiKey) {
+  // Get per-chapter verse counts
+  const counts =
+    provider === Providers.bgio
+      ? await Providers.bgio.getMeta(apiKey)
+      : await Providers.vedic.getMeta();
 
-$("#btn-guidance").addEventListener("click", async () => {
-  const key = loadKey();
-  const text = $("#problem").value.trim();
-  if (!text) {
-    toast("कृपया अपनी चिंता लिखें");
-    return;
-  }
+  const ch = 1 + Math.floor(Math.random() * counts.length);
+  const max = counts[ch - 1] || 47;
+  const sl = 1 + Math.floor(Math.random() * max);
+
+  return provider === Providers.bgio
+    ? await Providers.bgio.getVerse(ch, sl, apiKey)
+    : await Providers.vedic.getVerse(ch, sl);
+}
+
+async function generate(fromText) {
+  const useBgIo = $("#useBhagavadGitaIo").checked;
+  const key = $("#gitaApiKey").value.trim();
+
   try {
-    const v = await getRandomVerse(key);
-    render(v, text);
+    const v = await getRandomLiveVerse(
+      useBgIo ? Providers.bgio : Providers.vedic,
+      key
+    );
+    const aff = pickAffirmation(fromText);
+    render({ ch: v.chapter, sl: v.verse, skt: v.skt, tr: v.tr }, aff);
   } catch (e) {
+    // Fallback local
+    const f =
+      LOCAL_FALLBACKS[Math.floor(Math.random() * LOCAL_FALLBACKS.length)];
+    const aff = pickAffirmation(fromText);
+    render({ ch: f.ch, sl: f.sl, skt: f.skt, tr: f.tr }, aff);
+    toast("Using offline fallback (API unavailable).");
     console.error(e);
-    toast("API से कनेक्ट नहीं हो सका। API key जाँचें।");
   }
+}
+
+// ------------------------------
+// Events
+// ------------------------------
+$("#btn-generate").addEventListener("click", () => {
+  const txt = $("#problem").value.trim();
+  if (!txt) return toast("Please write a worry first.");
+  generate(txt);
 });
 
-$("#btn-random").addEventListener("click", async () => {
-  const key = loadKey();
-  try {
-    const v = await getRandomVerse(key);
-    render(v, "random");
-  } catch (e) {
-    console.error(e);
-    toast("API से कनेक्ट नहीं हो सका।");
-  }
-});
-
-$("#btn-another").addEventListener("click", async () => {
-  const key = loadKey();
-  try {
-    const v = await getRandomVerse(key);
-    render(v, $("#problem").value.trim());
-  } catch (e) {
-    toast("फिर से कोशिश करें");
-  }
-});
+$("#btn-random").addEventListener("click", () => generate("random"));
 
 $("#btn-copy").addEventListener("click", async () => {
   try {
@@ -182,11 +200,8 @@ $("#btn-copy").addEventListener("click", async () => {
         $("#tr").textContent
       }\nAffirmation: ${$("#affirm").textContent}`
     );
-    toast("कॉपी हो गया ✅");
+    toast("Copied ✅");
   } catch {
-    toast("कॉपी नहीं हुआ");
+    toast("Copy failed");
   }
 });
-
-// init
-loadKey();
